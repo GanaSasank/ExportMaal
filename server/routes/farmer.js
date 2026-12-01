@@ -4,6 +4,12 @@ const Farmer = require('../models/Farmer');
 const Buyer = require('../models/Buyer');
 const { requireVerifiedEmail } = require('../middleware/firebaseAuth');
 const findFarmerForUser = require('../utils/findFarmerForUser');
+const {
+  normalizePhone,
+  validateEmail,
+  validateName,
+  validatePhone
+} = require('../utils/registrationValidation');
 
 // POST /api/farmer → save farmer profile
 router.post('/', async (req, res) => {
@@ -11,11 +17,13 @@ router.post('/', async (req, res) => {
     const { uid, name, email, phone } = req.body;
     const profileName = typeof name === 'string' ? name.trim() : '';
     const profileEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const profilePhone = typeof phone === 'string' ? phone.trim() : '';
+    const profilePhone = normalizePhone(phone);
 
-    if (!profileName || !profileEmail || !profilePhone) {
-      return res.status(400).json({ message: 'name, email and phone are required' });
-    }
+    const validationError =
+      validateName(profileName) ||
+      validatePhone(profilePhone) ||
+      validateEmail(profileEmail);
+    if (validationError) return res.status(400).json({ message: validationError });
     if (uid !== req.firebaseUser.uid) {
       return res.status(403).json({ message: 'The profile UID must match the signed-in user' });
     }
@@ -62,10 +70,11 @@ const updateFarmerProfile = async (req, res) => {
   try {
     const { name, phone } = req.body;
     const profileName = typeof name === 'string' ? name.trim() : '';
-    const profilePhone = typeof phone === 'string' ? phone.trim() : '';
-    if (!profileName || !profilePhone) {
-      return res.status(400).json({ message: 'name and phone are required' });
-    }
+    const profilePhone = normalizePhone(phone);
+    const validationError =
+      validateName(profileName) ||
+      validatePhone(profilePhone);
+    if (validationError) return res.status(400).json({ message: validationError });
 
     const existingFarmer = await findFarmerForUser(req.firebaseUser);
     if (!existingFarmer) {

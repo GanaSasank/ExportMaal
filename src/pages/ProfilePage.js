@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { reload, verifyBeforeUpdateEmail } from "firebase/auth";
 import { auth } from "../firebase";
+import {
+  normalizePhone,
+  validateEmail,
+  validateName,
+  validatePhone
+} from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
@@ -90,6 +96,15 @@ const ProfilePage = ({ accountType = "farmer" }) => {
     setSaving(true);
     setError("");
     setMessage("");
+    const validationError =
+      validateName(formData.name) ||
+      validatePhone(formData.phone) ||
+      validateEmail(formData.email);
+    if (validationError) {
+      setSaving(false);
+      setError(validationError);
+      return;
+    }
 
     const user = auth.currentUser;
     if (!user || !profile) {
@@ -116,7 +131,7 @@ const ProfilePage = ({ accountType = "farmer" }) => {
         profileUrl(user),
         {
           name: formData.name.trim(),
-          phone: formData.phone.trim()
+          phone: normalizePhone(formData.phone)
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );

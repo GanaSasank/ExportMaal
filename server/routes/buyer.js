@@ -5,6 +5,12 @@ const Farmer = require('../models/Farmer');
 const Product = require('../models/Product');
 const { requireVerifiedEmail } = require('../middleware/firebaseAuth');
 const findBuyerForUser = require('../utils/findBuyerForUser');
+const {
+  normalizePhone,
+  validateEmail,
+  validateName,
+  validatePhone
+} = require('../utils/registrationValidation');
 
 const router = express.Router();
 const declarationVersion = 'genuine-buyer-v1';
@@ -51,9 +57,11 @@ router.post('/', async (req, res) => {
     : '';
   const signedInEmail = req.firebaseUser.email?.trim().toLowerCase();
 
-  if (!name || !phone || !email) {
-    return res.status(400).json({ message: 'name, email and phone are required' });
-  }
+  const validationError =
+    validateName(name) ||
+    validatePhone(phone) ||
+    validateEmail(email);
+  if (validationError) return res.status(400).json({ message: validationError });
   if (req.body?.genuineBuyerConfirmed !== true) {
     return res.status(400).json({
       message: 'You must confirm that you are a genuine buyer before registering'
@@ -78,7 +86,7 @@ router.post('/', async (req, res) => {
       uid: req.firebaseUser.uid,
       name,
       email: signedInEmail,
-      phone,
+      phone: normalizePhone(phone),
       genuineBuyerConfirmed: true,
       genuineBuyerConfirmedAt: new Date(),
       genuineBuyerDeclarationVersion: declarationVersion
@@ -102,14 +110,16 @@ router.put('/me', requireVerifiedEmail, requireBuyerProfile, async (req, res) =>
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
   const email = req.firebaseUser.email?.trim().toLowerCase();
 
-  if (!name || !phone || !email) {
-    return res.status(400).json({ message: 'name, email and phone are required' });
-  }
+  const validationError =
+    validateName(name) ||
+    validatePhone(phone) ||
+    validateEmail(email);
+  if (validationError) return res.status(400).json({ message: validationError });
 
   try {
     const buyer = await Buyer.findOneAndUpdate(
       { _id: req.buyer._id },
-      { $set: { name, phone, email } },
+      { $set: { name, phone: normalizePhone(phone), email } },
       { new: true, runValidators: true }
     );
     if (!buyer) return res.status(404).json({ message: 'Buyer profile not found' });

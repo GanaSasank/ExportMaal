@@ -216,7 +216,7 @@ function App() {
   }, [user]);
 
   return (
-    <Router>
+    <Router basename={process.env.PUBLIC_URL || "/"}>
       <Header
         user={authLoading ? null : user}
         farmerProfile={profileOwnerUid === user?.uid ? farmerProfile : null}

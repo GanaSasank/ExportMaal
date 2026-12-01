@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import axios from "axios";
 import {
+  reload,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut
@@ -29,6 +30,7 @@ const BuyerLogin = () => {
     try {
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       signedInUser = credential.user;
+      await reload(signedInUser);
 
       if (!signedInUser.emailVerified) {
         await signOut(auth);
@@ -53,11 +55,29 @@ const BuyerLogin = () => {
           console.error("Could not sign out an account without Buyer access:", logoutError);
         }
       }
-      setError(
-        loginError.response?.status === 404
-          ? "This account does not have a Buyer profile. Register as a Buyer or sign in through the matching account type."
-          : "Unable to sign in as a Buyer. Check your email and password, then try again."
-      );
+      if (loginError.code?.startsWith("auth/")) {
+        const firebaseMessage = {
+          "auth/invalid-credential": "The email or password is incorrect. Use the reset-password link if needed.",
+          "auth/user-disabled": "This Firebase account has been disabled.",
+          "auth/user-not-found": "No Firebase account was found for this email address.",
+          "auth/wrong-password": "The password is incorrect.",
+          "auth/too-many-requests": "Too many sign-in attempts. Wait a few minutes and try again.",
+          "auth/invalid-email": "Enter a valid email address."
+        }[loginError.code];
+        setError(firebaseMessage || "Unable to sign in with Firebase. Check your credentials and try again.");
+      } else if (loginError.code === "ERR_NETWORK") {
+        setError("Cannot reach the API server. Check that the backend is running on port 5000.");
+      } else if (loginError.response?.status === 401) {
+        setError(loginError.response.data?.message || "The API could not verify this Firebase session. Sign in again.");
+      } else if (loginError.response?.status === 403) {
+        setError(loginError.response.data?.message || "Your account does not have Buyer access.");
+      } else if (loginError.response?.data?.message) {
+        setError(loginError.response.data.message);
+      } else if (loginError.response?.status === 404) {
+        setError("This account does not have a Buyer profile. Register as a Buyer or sign in through the matching account type.");
+      } else {
+        setError("Unable to sign in as a Buyer. Check your email and password, then try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -74,7 +94,9 @@ const BuyerLogin = () => {
     setResetLoading(true);
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      setResetMessage(`Password reset email sent to ${email.trim()}. Check your inbox and spam folder.`);
+      setResetMessage(
+        `If a Firebase account exists for ${email.trim()}, a password reset email will be sent. Check your inbox and spam folder.`
+      );
     } catch (resetError) {
       setError(
         resetError.code === "auth/user-not-found"

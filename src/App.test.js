@@ -198,6 +198,53 @@ test("registers Buyers with matching farmer fields, required declaration, Mongo 
   );
 });
 
+test("keeps the Firebase Buyer account when an existing Mongo profile conflicts", async () => {
+  const buyerUser = {
+    uid: "buyer-uid",
+    email: "buyer@example.com",
+    getIdToken: jest.fn().mockResolvedValue("buyer-token"),
+    delete: jest.fn().mockResolvedValue(undefined)
+  };
+  createUserWithEmailAndPassword.mockResolvedValueOnce({ user: buyerUser });
+  sendEmailVerification.mockResolvedValueOnce(undefined);
+  axios.post.mockRejectedValueOnce({
+    response: {
+      status: 409,
+      data: { message: "A Buyer account already exists for this email" }
+    }
+  });
+  window.history.pushState({}, "", "/register/buyer");
+  render(<App />);
+
+  fireEvent.change(await screen.findByPlaceholderText("Enter your name"), {
+    target: { value: "Buyer Name" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
+    target: { value: "1234567890" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
+    target: { value: "buyer@example.com" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
+    target: { value: "password123" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
+    target: { value: "password123" }
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: /genuine buyer/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+  expect(
+    await screen.findByText(/verify your email, then sign in to reconnect your profile/i)
+  ).toBeInTheDocument();
+  expect(axios.post).toHaveBeenCalledWith(
+    expect.stringContaining("/api/buyer"),
+    expect.objectContaining({ uid: "buyer-uid" }),
+    expect.any(Object)
+  );
+  expect(buyerUser.delete).not.toHaveBeenCalled();
+});
+
 test.each([
   ["/dashboard/farmer", /welcome farmer/i],
   ["/dashboard/buyer", /buyer login/i],
@@ -332,9 +379,72 @@ test("Buyer login sends a Firebase password reset email", async () => {
   fireEvent.click(screen.getByRole("button", { name: /forgot password/i }));
 
   expect(
-    await screen.findByText(/password reset email sent to buyer@example\.com/i)
+    await screen.findByText(/if a firebase account exists for buyer@example\.com/i)
   ).toBeInTheDocument();
   expect(sendPasswordResetEmail).toHaveBeenCalledWith(auth, "buyer@example.com");
+});
+
+test("Buyer login shows a specific Firebase credential error", async () => {
+  signInWithEmailAndPassword.mockRejectedValueOnce({
+    code: "auth/invalid-credential"
+  });
+  window.history.pushState({}, "", "/login/buyer");
+  render(<App />);
+
+  fireEvent.change(await screen.findByPlaceholderText("Enter your email"), {
+    target: { value: "buyer@example.com" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
+    target: { value: "wrong-password" }
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Login" }));
+
+  expect(
+    await screen.findByText(/email or password is incorrect/i)
+  ).toBeInTheDocument();
+});
+
+test("Farmer login sends a Firebase password reset email", async () => {
+  sendPasswordResetEmail.mockResolvedValueOnce(undefined);
+  window.history.pushState({}, "", "/login/farmer");
+  render(<App />);
+
+  fireEvent.change(await screen.findByPlaceholderText("Enter your email"), {
+    target: { value: "farmer@example.com" }
+  });
+  fireEvent.click(screen.getByRole("button", { name: /forgot password/i }));
+
+  expect(
+    await screen.findByText(/password reset email sent to farmer@example\.com/i)
+  ).toBeInTheDocument();
+  expect(sendPasswordResetEmail).toHaveBeenCalledWith(auth, "farmer@example.com");
+});
+
+test("rejects an invalid phone number before creating a Farmer Firebase account", async () => {
+  window.history.pushState({}, "", "/register/farmer");
+  render(<App />);
+
+  fireEvent.change(await screen.findByPlaceholderText("Enter your name"), {
+    target: { value: "Farmer Name" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
+    target: { value: "123" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
+    target: { value: "farmer@example.com" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
+    target: { value: "password123" }
+  });
+  fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
+    target: { value: "password123" }
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+  expect(
+    await screen.findByText(/phone number must contain 10 to 15 digits/i)
+  ).toBeInTheDocument();
+  expect(createUserWithEmailAndPassword).not.toHaveBeenCalled();
 });
 
 test("Buyer profile uses Buyer details and the Buyer profile API", async () => {

@@ -68,6 +68,15 @@ access protected account features. Farmer profile retrieval uses the verified
 account UID and may reconnect an older Farmer record by email when the UID is
 not already registered as a Buyer.
 
+Buyer password reset emails are sent by Firebase Authentication. With email
+enumeration protection enabled, Firebase can report success without sending an
+email when the address is not registered in the frontend's Firebase project.
+For local development, create a root `.env.local` with the Firebase web app
+values for the same project that contains the Buyer account, then restart the
+frontend. In Firebase Console, confirm the account exists under Authentication
+> Users and review Authentication > Templates > Password reset. Also check the
+recipient's spam folder and the project's email delivery limits.
+
 The backend verifies Firebase ID tokens with the Firebase Admin SDK. Profile
 reads and edits require a verified email, and profile creation only accepts
 details matching the signed-in Firebase account. Configure Firebase Admin
@@ -317,8 +326,40 @@ src/
 
 ## Deployment notes
 
-The root `package.json` includes `predeploy` and `deploy` scripts for publishing
-the frontend build with `gh-pages`. Configure the production API URL, Firebase
-project settings, Firebase authorized domains, and backend CORS for the
-deployment environment. Because the app uses `BrowserRouter`, the production
-host should serve `index.html` as a fallback for application routes.
+### Publish the frontend on GitHub Pages
+
+GitHub Pages hosts only the static React frontend. The Express API and MongoDB
+must remain on a separate backend host.
+
+1. Deploy the `server/` API to a host that supports Node.js. Set `MONGO_URI`
+   and Firebase Admin credentials in that host's environment, and allow requests
+   from `https://ganasasankn.github.io` in its CORS configuration.
+2. For production, create `.env.production.local` in the repository root (it
+   is gitignored); for local development, use `.env.local`. Set the API URL and
+   the web app values from Firebase Console > Project settings > Your apps:
+
+   ```text
+   REACT_APP_API_URL=https://your-api-host.example
+   REACT_APP_FIREBASE_API_KEY=your-firebase-web-api-key
+   REACT_APP_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+   REACT_APP_FIREBASE_PROJECT_ID=your-project-id
+   REACT_APP_FIREBASE_STORAGE_BUCKET=your-project.firebasestorage.app
+   REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+   REACT_APP_FIREBASE_APP_ID=your-app-id
+   ```
+
+   These Firebase values are client-side configuration, not backend secrets.
+   Never put `MONGO_URI` or Firebase Admin credentials in this file or any
+   `REACT_APP_*` variable. The Firebase config in `src/firebase.js` has
+   placeholder sender ID and app ID values, so set the actual values before
+   deploying.
+3. In Firebase Console > Authentication > Settings > Authorized domains, add
+   `ganasasankn.github.io`.
+4. Push your changes to GitHub, then run `npm run deploy` from the project root.
+   This builds the app and publishes `build/` to the `gh-pages` branch.
+5. In the repository's Settings > Pages, select the `gh-pages` branch and
+   `/ (root)` as the publishing source. The site will be available at
+   [https://ganasasankn.github.io/ExportMaal/](https://ganasasankn.github.io/ExportMaal/).
+
+The project is configured for that project-page URL. The build also creates a
+`404.html` fallback so `BrowserRouter` routes work when opened directly.

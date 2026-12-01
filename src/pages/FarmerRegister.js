@@ -3,6 +3,12 @@ import { createUserWithEmailAndPassword, sendEmailVerification } from "firebase/
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
+import {
+  validateEmail,
+  validateName,
+  validatePassword,
+  validatePhone
+} from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
@@ -37,6 +43,16 @@ const FarmerRegister = () => {
     setMessage("");
     setIsError(false);
     setExistingAccount(false);
+    const validationError =
+      validateName(formData.fullName) ||
+      validatePhone(formData.phone) ||
+      validateEmail(formData.email) ||
+      validatePassword(formData.password);
+    if (validationError) {
+      setIsError(true);
+      setMessage(`❌ ${validationError}`);
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setIsError(true);
@@ -145,6 +161,8 @@ const FarmerRegister = () => {
                   type="text"
                   name="fullName"
                   required
+                  minLength="2"
+                  maxLength="100"
                   value={formData.fullName}
                   onChange={handleChange}
                   className={inputClass}
@@ -158,6 +176,7 @@ const FarmerRegister = () => {
                   type="tel"
                   name="phone"
                   required
+                  pattern="[0-9+() .-]{10,20}"
                   value={formData.phone}
                   onChange={handleChange}
                   className={inputClass}
@@ -184,6 +203,8 @@ const FarmerRegister = () => {
                   type="password"
                   name="password"
                   required
+                  minLength="6"
+                  maxLength="128"
                   value={formData.password}
                   onChange={handleChange}
                   className={inputClass}

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import axios from "axios";
 import { auth } from "../firebase";
+import { normalizePhone, validateName, validatePhone } from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
@@ -14,6 +15,11 @@ const BuyerProfileSetup = ({ onProfileCreated }) => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
+    const validationError = validateName(name) || validatePhone(phone);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
 
     const user = auth.currentUser;
     if (!user?.emailVerified) {
@@ -33,7 +39,7 @@ const BuyerProfileSetup = ({ onProfileCreated }) => {
         {
           uid: user.uid,
           name: name.trim(),
-          phone: phone.trim(),
+          phone: normalizePhone(phone),
           email: user.email,
           genuineBuyerConfirmed: true
         },

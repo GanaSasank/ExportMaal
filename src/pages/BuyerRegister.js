@@ -6,6 +6,12 @@ import {
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
+import {
+  validateEmail,
+  validateName,
+  validatePassword,
+  validatePhone
+} from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
@@ -41,6 +47,16 @@ const BuyerRegister = () => {
     setMessage("");
     setIsError(false);
     setExistingAccount(false);
+    const validationError =
+      validateName(formData.fullName) ||
+      validatePhone(formData.phone) ||
+      validateEmail(formData.email) ||
+      validatePassword(formData.password);
+    if (validationError) {
+      setIsError(true);
+      setMessage(validationError);
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setIsError(true);
@@ -56,6 +72,7 @@ const BuyerRegister = () => {
     setLoading(true);
     let firebaseUser = null;
     let cleanupFailed = false;
+    let buyerProfileRequestStarted = false;
 
     try {
       const credential = await createUserWithEmailAndPassword(
@@ -67,6 +84,7 @@ const BuyerRegister = () => {
       await sendEmailVerification(firebaseUser);
 
       const idToken = await firebaseUser.getIdToken(true);
+      buyerProfileRequestStarted = true;
       await axios.post(
         `${API_URL}/api/buyer`,
         {
@@ -92,7 +110,7 @@ const BuyerRegister = () => {
       setCountdown(10);
     } catch (error) {
       console.error("Buyer registration error:", error.response?.data || error);
-      if (firebaseUser) {
+      if (firebaseUser && !buyerProfileRequestStarted) {
         try {
           await firebaseUser.delete();
         } catch (cleanupError) {
@@ -102,7 +120,11 @@ const BuyerRegister = () => {
       }
 
       setIsError(true);
-      if (error.code === "auth/email-already-in-use") {
+      if (buyerProfileRequestStarted && error.response?.status === 409) {
+        setMessage(
+          "A Buyer profile already exists for this email. Your Firebase account was created. Verify your email, then sign in to reconnect your profile."
+        );
+      } else if (error.code === "auth/email-already-in-use") {
         setExistingAccount(true);
         setMessage(
           "This email is already linked to a Firebase account. If this is your previous Farmer email, it remains reserved until you verify the new-email link from your Farmer profile. Farmer and Buyer registrations are separate."
@@ -153,6 +175,8 @@ const BuyerRegister = () => {
                 type="text"
                 name="fullName"
                 required
+                minLength="2"
+                maxLength="100"
                 autoComplete="name"
                 value={formData.fullName}
                 onChange={handleChange}
@@ -166,6 +190,7 @@ const BuyerRegister = () => {
                 type="tel"
                 name="phone"
                 required
+                pattern="[0-9+() .-]{10,20}"
                 autoComplete="tel"
                 value={formData.phone}
                 onChange={handleChange}
