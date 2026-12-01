@@ -6,11 +6,13 @@ import {
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
+import InternationalPhoneFields from "../components/InternationalPhoneFields";
 import {
+  getInternationalPhone,
   validateEmail,
   validateName,
   validatePassword,
-  validatePhone
+  validateInternationalPhone
 } from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -18,6 +20,7 @@ const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 const BuyerRegister = () => {
   const [formData, setFormData] = useState({
     fullName: "",
+    country: "",
     phone: "",
     email: "",
     password: "",
@@ -47,10 +50,12 @@ const BuyerRegister = () => {
     setMessage("");
     setIsError(false);
     setExistingAccount(false);
+    const email = formData.email.trim().toLowerCase();
+    const phone = getInternationalPhone(formData.phone, formData.country);
     const validationError =
       validateName(formData.fullName) ||
-      validatePhone(formData.phone) ||
-      validateEmail(formData.email) ||
+      validateInternationalPhone(formData.phone, formData.country) ||
+      validateEmail(email) ||
       validatePassword(formData.password);
     if (validationError) {
       setIsError(true);
@@ -77,7 +82,7 @@ const BuyerRegister = () => {
     try {
       const credential = await createUserWithEmailAndPassword(
         auth,
-        formData.email,
+        email,
         formData.password
       );
       firebaseUser = credential.user;
@@ -90,7 +95,7 @@ const BuyerRegister = () => {
         {
           uid: firebaseUser.uid,
           name: formData.fullName.trim(),
-          phone: formData.phone.trim(),
+          phone,
           email: firebaseUser.email,
           genuineBuyerConfirmed: true
         },
@@ -101,6 +106,7 @@ const BuyerRegister = () => {
       setFormVisible(false);
       setFormData({
         fullName: "",
+        country: "",
         phone: "",
         email: "",
         password: "",
@@ -184,26 +190,23 @@ const BuyerRegister = () => {
                 placeholder="Enter your name"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
-              Phone Number
-              <input
-                type="tel"
-                name="phone"
-                required
-                pattern="[0-9+() .-]{10,20}"
-                autoComplete="tel"
-                value={formData.phone}
-                onChange={handleChange}
-                className={`${inputClass} mt-1`}
-                placeholder="Enter your phone number"
-              />
-            </label>
+            <InternationalPhoneFields
+              country={formData.country}
+              phone={formData.phone}
+              onCountryChange={(country) =>
+                setFormData((previous) => ({ ...previous, country, phone: "" }))
+              }
+              onPhoneChange={(phone) =>
+                setFormData((previous) => ({ ...previous, phone }))
+              }
+            />
             <label className="block text-sm font-medium text-gray-700">
               Email
               <input
                 type="email"
                 name="email"
                 required
+                maxLength="254"
                 autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
@@ -217,13 +220,18 @@ const BuyerRegister = () => {
                 type="password"
                 name="password"
                 required
-                minLength="6"
+                minLength="8"
+                maxLength="128"
                 autoComplete="new-password"
                 value={formData.password}
                 onChange={handleChange}
                 className={`${inputClass} mt-1`}
                 placeholder="Enter your password"
               />
+              <p className="mt-1 text-xs text-gray-500">
+                Use 8 or more characters with uppercase, lowercase, a number,
+                and a special character.
+              </p>
             </label>
             <label className="block text-sm font-medium text-gray-700">
               Confirm Password
@@ -231,7 +239,8 @@ const BuyerRegister = () => {
                 type="password"
                 name="confirmPassword"
                 required
-                minLength="6"
+                minLength="8"
+                maxLength="128"
                 autoComplete="new-password"
                 value={formData.confirmPassword}
                 onChange={handleChange}

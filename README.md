@@ -68,6 +68,12 @@ access protected account features. Farmer profile retrieval uses the verified
 account UID and may reconnect an older Farmer record by email when the UID is
 not already registered as a Buyer.
 
+Farmer and Buyer registration require a country and validate phone numbers
+against that country's numbering plan, storing them in E.164 format. Email
+addresses are syntax-checked before account creation. Passwords must be at
+least eight characters and include uppercase and lowercase letters, a number,
+and a special character; Firebase email verification confirms address access.
+
 Buyer password reset emails are sent by Firebase Authentication. With email
 enumeration protection enabled, Firebase can report success without sending an
 email when the address is not registered in the frontend's Firebase project.

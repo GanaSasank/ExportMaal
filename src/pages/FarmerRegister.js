@@ -3,11 +3,13 @@ import { createUserWithEmailAndPassword, sendEmailVerification } from "firebase/
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
+import InternationalPhoneFields from "../components/InternationalPhoneFields";
 import {
+  getInternationalPhone,
   validateEmail,
   validateName,
   validatePassword,
-  validatePhone
+  validateInternationalPhone
 } from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -15,6 +17,7 @@ const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 const FarmerRegister = () => {
   const [formData, setFormData] = useState({
     fullName: "",
+    country: "",
     phone: "",
     email: "",
     password: "",
@@ -43,10 +46,12 @@ const FarmerRegister = () => {
     setMessage("");
     setIsError(false);
     setExistingAccount(false);
+    const email = formData.email.trim().toLowerCase();
+    const phone = getInternationalPhone(formData.phone, formData.country);
     const validationError =
       validateName(formData.fullName) ||
-      validatePhone(formData.phone) ||
-      validateEmail(formData.email) ||
+      validateInternationalPhone(formData.phone, formData.country) ||
+      validateEmail(email) ||
       validatePassword(formData.password);
     if (validationError) {
       setIsError(true);
@@ -67,7 +72,7 @@ const FarmerRegister = () => {
       // 1. Create Firebase account (for login)
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        formData.email,
+        email,
         formData.password
       );
       firebaseUser = userCredential.user;
@@ -79,9 +84,9 @@ const FarmerRegister = () => {
       // 3. Save farmer profile to MongoDB
       await axios.post(`${API_URL}/api/farmer`, {
         uid: firebaseUser.uid,
-        name: formData.fullName,
-        phone: formData.phone,
-        email: formData.email,
+        name: formData.fullName.trim(),
+        phone,
+        email,
       }, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -90,6 +95,7 @@ const FarmerRegister = () => {
       setFormVisible(false);
       setFormData({
         fullName: "",
+        country: "",
         phone: "",
         email: "",
         password: "",
@@ -170,19 +176,17 @@ const FarmerRegister = () => {
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-700 mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  name="phone"
-                  required
-                  pattern="[0-9+() .-]{10,20}"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Enter your phone number"
-                />
-              </div>
+              <InternationalPhoneFields
+                country={formData.country}
+                phone={formData.phone}
+                onCountryChange={(country) =>
+                  setFormData((previous) => ({ ...previous, country, phone: "" }))
+                }
+                onPhoneChange={(phone) =>
+                  setFormData((previous) => ({ ...previous, phone }))
+                }
+                theme="green"
+              />
 
               <div>
                 <label className="block text-gray-700 mb-1">Email</label>
@@ -190,6 +194,7 @@ const FarmerRegister = () => {
                   type="email"
                   name="email"
                   required
+                  maxLength="254"
                   value={formData.email}
                   onChange={handleChange}
                   className={inputClass}
@@ -203,13 +208,17 @@ const FarmerRegister = () => {
                   type="password"
                   name="password"
                   required
-                  minLength="6"
                   maxLength="128"
+                  minLength="8"
                   value={formData.password}
                   onChange={handleChange}
                   className={inputClass}
                   placeholder="Enter your password"
                 />
+                <p className="mt-1 text-xs text-gray-500">
+                  Use 8 or more characters with uppercase, lowercase, a number,
+                  and a special character.
+                </p>
               </div>
 
               <div>
@@ -218,6 +227,7 @@ const FarmerRegister = () => {
                   type="password"
                   name="confirmPassword"
                   required
+                  maxLength="128"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className={inputClass}

@@ -8,7 +8,8 @@ const {
   normalizePhone,
   validateEmail,
   validateName,
-  validatePhone
+  validatePhone,
+  validateInternationalPhone
 } = require('../utils/registrationValidation');
 
 // POST /api/farmer → save farmer profile
@@ -21,7 +22,7 @@ router.post('/', async (req, res) => {
 
     const validationError =
       validateName(profileName) ||
-      validatePhone(profilePhone) ||
+      validateInternationalPhone(phone) ||
       validateEmail(profileEmail);
     if (validationError) return res.status(400).json({ message: validationError });
     if (uid !== req.firebaseUser.uid) {

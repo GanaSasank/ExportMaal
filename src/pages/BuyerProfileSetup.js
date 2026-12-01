@@ -1,12 +1,18 @@
 import React, { useState } from "react";
 import axios from "axios";
 import { auth } from "../firebase";
-import { normalizePhone, validateName, validatePhone } from "../utils/validation";
+import InternationalPhoneFields from "../components/InternationalPhoneFields";
+import {
+  getInternationalPhone,
+  validateInternationalPhone,
+  validateName
+} from "../utils/validation";
 
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const BuyerProfileSetup = ({ onProfileCreated }) => {
   const [name, setName] = useState("");
+  const [country, setCountry] = useState("");
   const [phone, setPhone] = useState("");
   const [genuineBuyerConfirmed, setGenuineBuyerConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -15,7 +21,8 @@ const BuyerProfileSetup = ({ onProfileCreated }) => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
-    const validationError = validateName(name) || validatePhone(phone);
+    const validationError =
+      validateName(name) || validateInternationalPhone(phone, country);
     if (validationError) {
       setError(validationError);
       return;
@@ -39,7 +46,7 @@ const BuyerProfileSetup = ({ onProfileCreated }) => {
         {
           uid: user.uid,
           name: name.trim(),
-          phone: normalizePhone(phone),
+          phone: getInternationalPhone(phone, country),
           email: user.email,
           genuineBuyerConfirmed: true
         },
@@ -85,17 +92,15 @@ const BuyerProfileSetup = ({ onProfileCreated }) => {
               className="mt-1 w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </label>
-          <label className="block text-sm font-medium text-gray-700">
-            Phone Number
-            <input
-              type="tel"
-              required
-              autoComplete="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </label>
+          <InternationalPhoneFields
+            country={country}
+            phone={phone}
+            onCountryChange={(selectedCountry) => {
+              setCountry(selectedCountry);
+              setPhone("");
+            }}
+            onPhoneChange={setPhone}
+          />
           <label className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-gray-800">
             <input
               type="checkbox"

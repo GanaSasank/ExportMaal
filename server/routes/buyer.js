@@ -9,7 +9,8 @@ const {
   normalizePhone,
   validateEmail,
   validateName,
-  validatePhone
+  validatePhone,
+  validateInternationalPhone
 } = require('../utils/registrationValidation');
 
 const router = express.Router();
@@ -59,7 +60,7 @@ router.post('/', async (req, res) => {
 
   const validationError =
     validateName(name) ||
-    validatePhone(phone) ||
+    validateInternationalPhone(phone) ||
     validateEmail(email);
   if (validationError) return res.status(400).json({ message: validationError });
   if (req.body?.genuineBuyerConfirmed !== true) {
