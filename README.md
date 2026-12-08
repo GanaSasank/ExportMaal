@@ -340,9 +340,9 @@ must remain on a separate backend host.
 1. Deploy the `server/` API to a host that supports Node.js. Set `MONGO_URI`
    and Firebase Admin credentials in that host's environment, and allow requests
    from `https://ganasasankn.github.io` in its CORS configuration.
-2. For production, create `.env.production.local` in the repository root (it
-   is gitignored); for local development, use `.env.local`. Set the API URL and
-   the web app values from Firebase Console > Project settings > Your apps:
+2. For automatic GitHub Actions deployments, add these repository variables in
+   Settings > Secrets and variables > Actions > Variables. They are frontend
+   configuration, not backend secrets:
 
    ```text
    REACT_APP_API_URL=https://your-api-host.example
@@ -354,21 +354,25 @@ must remain on a separate backend host.
    REACT_APP_FIREBASE_APP_ID=your-app-id
    ```
 
-   These Firebase values are client-side configuration, not backend secrets.
-   Never put `MONGO_URI` or Firebase Admin credentials in this file or any
-   `REACT_APP_*` variable. The Firebase config in `src/firebase.js` has
-   placeholder sender ID and app ID values, so set the actual values before
-   deploying.
+   For a manual deploy, put the same values in a root `.env.production.local`
+   file (gitignored). Never put `MONGO_URI` or Firebase Admin credentials in
+   repository variables or any `REACT_APP_*` variable. The Firebase config in
+   `src/firebase.js` has placeholder sender ID and app ID values, so set the
+   actual values before deploying.
 3. In Firebase Console > Authentication > Settings > Authorized domains, add
    `ganasasankn.github.io`.
-4. Push your changes to GitHub, then run `npm run deploy` from the project root.
-   This builds the app and publishes `build/` to the `gh-pages` branch.
-5. In the repository's Settings > Pages, select the `gh-pages` branch and
-   `/ (root)` as the publishing source. The site will be available at
+4. For automatic deployment, set the repository's Settings > Pages > Build and
+   deployment source to **GitHub Actions**. Push or merge to `main` to build and
+   deploy, or start the **Deploy to GitHub Pages** workflow manually from the
+   Actions tab. The workflow builds the app and creates a `404.html` fallback.
+   The site will be available at
    [https://ganasasankn.github.io/ExportMaal/](https://ganasasankn.github.io/ExportMaal/).
+   Alternatively, run `npm run deploy` from the project root to publish through
+   the `gh-pages` branch, then select that branch and `/ (root)` in Settings >
+   Pages instead of GitHub Actions.
 
-The project is configured for that project-page URL. The build also creates a
-`404.html` fallback so `BrowserRouter` routes work when opened directly.
+The project is configured for that project-page URL. The `404.html` fallback
+lets `BrowserRouter` routes work when opened directly.
 
 ### Deploy with Docker Compose
 
