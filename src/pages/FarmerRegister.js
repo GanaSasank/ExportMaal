@@ -3,13 +3,20 @@ import { createUserWithEmailAndPassword, sendEmailVerification } from "firebase/
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
-import Footer from "../components/Footer";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import { API_URL } from "../utils/apiUrl";
+import InternationalPhoneFields from "../components/InternationalPhoneFields";
+import {
+  getInternationalPhone,
+  validateEmail,
+  validateName,
+  validatePassword,
+  validateInternationalPhone
+} from "../utils/validation";
 
 const FarmerRegister = () => {
   const [formData, setFormData] = useState({
     fullName: "",
+    country: "",
     phone: "",
     email: "",
     password: "",
@@ -21,10 +28,12 @@ const FarmerRegister = () => {
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(null);
   const [formVisible, setFormVisible] = useState(true);
+  const [existingAccount, setExistingAccount] = useState(false);
 
   const navigate = useNavigate();
 
   const handleChange = (e) => {
+    setExistingAccount(false);
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,
@@ -35,6 +44,19 @@ const FarmerRegister = () => {
     e.preventDefault();
     setMessage("");
     setIsError(false);
+    setExistingAccount(false);
+    const email = formData.email.trim().toLowerCase();
+    const phone = getInternationalPhone(formData.phone, formData.country);
+    const validationError =
+      validateName(formData.fullName) ||
+      validateInternationalPhone(formData.phone, formData.country) ||
+      validateEmail(email) ||
+      validatePassword(formData.password);
+    if (validationError) {
+      setIsError(true);
+      setMessage(`❌ ${validationError}`);
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setIsError(true);
@@ -49,26 +71,30 @@ const FarmerRegister = () => {
       // 1. Create Firebase account (for login)
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        formData.email,
+        email,
         formData.password
       );
       firebaseUser = userCredential.user;
+      const idToken = await firebaseUser.getIdToken(true);
 
-      // 2. Save farmer profile to MongoDB
+      // 2. Send verification email
+      await sendEmailVerification(firebaseUser);
+
+      // 3. Save farmer profile to MongoDB
       await axios.post(`${API_URL}/api/farmer`, {
         uid: firebaseUser.uid,
-        name: formData.fullName,
-        phone: formData.phone,
-        email: formData.email,
+        name: formData.fullName.trim(),
+        phone,
+        email,
+      }, {
+        headers: { Authorization: `Bearer ${idToken}` },
       });
-
-      // 3. Send verification email
-      await sendEmailVerification(firebaseUser);
 
       setMessage("✅ Registered! Verification email sent. Please check your inbox.");
       setFormVisible(false);
       setFormData({
         fullName: "",
+        country: "",
         phone: "",
         email: "",
         password: "",
@@ -77,16 +103,26 @@ const FarmerRegister = () => {
       setCountdown(10);
     } catch (error) {
       console.error("Registration error:", error.response?.data || error);
+      const accountAlreadyExists =
+        error.code === "auth/email-already-in-use" ||
+        error.response?.status === 409;
 
       // If MongoDB save failed, remove the Firebase account so you can retry
       if (firebaseUser) {
         try {
           await firebaseUser.delete();
-        } catch (_) {}
+        } catch (cleanupError) {
+          console.error("Could not remove the incomplete Firebase account:", cleanupError);
+        }
       }
 
       setIsError(true);
-      if (error.code === "ERR_NETWORK") {
+      if (accountAlreadyExists) {
+        setExistingAccount(true);
+        setMessage(
+          "A farmer account with this email already exists. Please sign in instead."
+        );
+      } else if (error.code === "ERR_NETWORK") {
         setMessage("❌ Cannot reach the server. Is the backend running on port 5000?");
       } else {
         setMessage(`❌ ${error.response?.data?.message || error.message}`);
@@ -130,6 +166,8 @@ const FarmerRegister = () => {
                   type="text"
                   name="fullName"
                   required
+                  minLength="2"
+                  maxLength="100"
                   value={formData.fullName}
                   onChange={handleChange}
                   className={inputClass}
@@ -137,18 +175,17 @@ const FarmerRegister = () => {
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-700 mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  name="phone"
-                  required
-                  value={formData.phone}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Enter your phone number"
-                />
-              </div>
+              <InternationalPhoneFields
+                country={formData.country}
+                phone={formData.phone}
+                onCountryChange={(country) =>
+                  setFormData((previous) => ({ ...previous, country, phone: "" }))
+                }
+                onPhoneChange={(phone) =>
+                  setFormData((previous) => ({ ...previous, phone }))
+                }
+                theme="green"
+              />
 
               <div>
                 <label className="block text-gray-700 mb-1">Email</label>
@@ -156,6 +193,7 @@ const FarmerRegister = () => {
                   type="email"
                   name="email"
                   required
+                  maxLength="254"
                   value={formData.email}
                   onChange={handleChange}
                   className={inputClass}
@@ -169,11 +207,17 @@ const FarmerRegister = () => {
                   type="password"
                   name="password"
                   required
+                  maxLength="128"
+                  minLength="8"
                   value={formData.password}
                   onChange={handleChange}
                   className={inputClass}
                   placeholder="Enter your password"
                 />
+                <p className="mt-1 text-xs text-gray-500">
+                  Use 8 or more characters with uppercase, lowercase, a number,
+                  and a special character.
+                </p>
               </div>
 
               <div>
@@ -182,6 +226,7 @@ const FarmerRegister = () => {
                   type="password"
                   name="confirmPassword"
                   required
+                  maxLength="128"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className={inputClass}
@@ -204,6 +249,15 @@ const FarmerRegister = () => {
               <p className={`text-sm ${isError ? "text-red-600" : "text-green-700"}`}>
                 {message}
               </p>
+              {existingAccount && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/login/farmer")}
+                  className="mt-2 font-semibold text-green-800 hover:underline"
+                >
+                  Go to Farmer Login
+                </button>
+              )}
               {countdown !== null && (
                 <p className="text-sm text-gray-600 mt-1">
                   Redirecting to login in {countdown} second{countdown !== 1 ? "s" : ""}...
@@ -214,7 +268,6 @@ const FarmerRegister = () => {
         </div>
       </div>
 
-      <Footer />
     </div>
   );
 };

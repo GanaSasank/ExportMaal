@@ -1,18 +1,20 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase";
-import Footer from "../components/Footer";
 
 const FarmerLogin = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+    setResetMessage("");
 
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
@@ -27,6 +29,31 @@ const FarmerLogin = () => {
       navigate("/dashboard/farmer");
     } catch (err) {
       setError("❌ Login failed. Please check your credentials and try again.");
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setError("");
+    setResetMessage("");
+    if (!email.trim()) {
+      setError("Enter your email address to receive a password reset link.");
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setResetMessage(`Password reset email sent to ${email.trim()}.`);
+    } catch (resetError) {
+      setError(
+        resetError.code === "auth/user-not-found"
+          ? "No Firebase account was found for this email address."
+          : resetError.code === "auth/invalid-email"
+            ? "Enter a valid email address."
+            : resetError.message || "Unable to send a password reset email."
+      );
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -70,14 +97,21 @@ const FarmerLogin = () => {
             {error && (
               <p className="text-red-600 text-sm text-center mt-2">{error}</p>
             )}
+            {resetMessage && (
+              <p className="text-green-700 text-sm text-center mt-2" role="status">
+                {resetMessage}
+              </p>
+            )}
           </form>
 
           <div className="flex justify-between items-center mt-4 text-sm text-green-700">
             <button
-              onClick={() => alert("Forgot password feature coming soon!")}
+              type="button"
+              onClick={handlePasswordReset}
+              disabled={resetLoading}
               className="hover:underline"
             >
-              Forgot Password?
+              {resetLoading ? "Sending reset link..." : "Forgot Password?"}
             </button>
             <button
               onClick={() => navigate("/register/farmer")}
@@ -89,7 +123,6 @@ const FarmerLogin = () => {
         </div>
       </div>
 
-      <Footer />
     </div>
   );
 };
