@@ -8,8 +8,7 @@ import {
 } from "firebase/auth";
 import { Link, useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import { API_URL } from "../utils/apiUrl";
 
 const BuyerLogin = () => {
   const navigate = useNavigate();

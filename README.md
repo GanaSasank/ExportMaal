@@ -369,3 +369,42 @@ must remain on a separate backend host.
 
 The project is configured for that project-page URL. The build also creates a
 `404.html` fallback so `BrowserRouter` routes work when opened directly.
+
+### Deploy with Docker Compose
+
+The Docker setup runs the React frontend in Nginx and the Express API in a
+separate Node container. Nginx serves the frontend, proxies `/api` requests to
+the API container, and falls back to `index.html` for React Router routes.
+MongoDB Atlas remains external.
+
+1. Install Docker Engine or Docker Desktop with the Compose plugin.
+2. Copy `.env.docker.example` to `.env` and fill in the values:
+   - Use the MongoDB Atlas connection string for `MONGO_URI`. Allow the Docker
+     host's public IP in the Atlas Network Access settings.
+   - Set `FIREBASE_PROJECT_ID` and all `REACT_APP_FIREBASE_*` values from the
+     same Firebase project.
+   - Set `FIREBASE_ADMIN_CREDENTIALS_FILE` to the path of a Firebase Admin
+     service-account JSON file stored outside the repository. The API container
+     mounts it read-only; never commit this file or `.env`.
+3. Add the public hostname you will use to Firebase Authentication's authorized
+   domains.
+4. Build and start both containers:
+
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   docker compose logs -f
+   ```
+
+   Open `http://localhost:8080` by default. Change `FRONTEND_PORT` in `.env`
+   to use a different host port. Compose waits for the API's MongoDB-backed
+   health check before starting the frontend.
+5. For updates, run `docker compose up --build -d` again. For public production
+   use, put the stack behind an HTTPS reverse proxy or load balancer and use
+   that HTTPS hostname in Firebase Authentication's authorized domains.
+
+The Docker frontend build uses `PUBLIC_URL=/` and same-origin `/api` requests,
+so it does not use the GitHub Pages `/ExportMaal/` base path. Firebase web
+configuration is embedded in the frontend image at build time; rebuild after
+changing those values. Backend-only credentials are supplied at container
+runtime.

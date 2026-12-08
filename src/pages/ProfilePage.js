@@ -2,14 +2,13 @@ import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { reload, verifyBeforeUpdateEmail } from "firebase/auth";
 import { auth } from "../firebase";
+import { API_URL } from "../utils/apiUrl";
 import {
   normalizePhone,
   validateEmail,
   validateName,
   validatePhone
 } from "../utils/validation";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const ProfilePage = ({ accountType = "farmer" }) => {
   const accountLabel = accountType === "buyer" ? "Buyer" : "Farmer";
