@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - modify
+      - feature-update
   workflow_dispatch:
 
 permissions:
