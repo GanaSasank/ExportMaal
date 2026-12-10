@@ -29,6 +29,7 @@ const FarmerRegister = () => {
   const [countdown, setCountdown] = useState(null);
   const [formVisible, setFormVisible] = useState(true);
   const [existingAccount, setExistingAccount] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
 
@@ -203,17 +204,29 @@ const FarmerRegister = () => {
 
               <div>
                 <label className="block text-gray-700 mb-1">Password</label>
-                <input
-                  type="password"
-                  name="password"
-                  required
-                  maxLength="128"
-                  minLength="8"
-                  value={formData.password}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Enter your password"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    required
+                    maxLength="128"
+                    minLength="8"
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    className={`${inputClass} pr-16`}
+                    placeholder="Enter your password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute inset-y-0 right-3 text-sm font-medium text-green-700 hover:underline"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
                 <p className="mt-1 text-xs text-gray-500">
                   Use 8 or more characters with uppercase, lowercase, a number,
                   and a special character.

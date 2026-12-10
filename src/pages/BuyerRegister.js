@@ -32,6 +32,7 @@ const BuyerRegister = () => {
   const [countdown, setCountdown] = useState(null);
   const [formVisible, setFormVisible] = useState(true);
   const [existingAccount, setExistingAccount] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
 
   const handleChange = (event) => {
@@ -215,18 +216,29 @@ const BuyerRegister = () => {
             </label>
             <label className="block text-sm font-medium text-gray-700">
               Password
-              <input
-                type="password"
-                name="password"
-                required
-                minLength="8"
-                maxLength="128"
-                autoComplete="new-password"
-                value={formData.password}
-                onChange={handleChange}
-                className={`${inputClass} mt-1`}
-                placeholder="Enter your password"
-              />
+              <div className="relative mt-1">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  required
+                  minLength="8"
+                  maxLength="128"
+                  autoComplete="new-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  className={`${inputClass} pr-16`}
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute inset-y-0 right-3 text-sm font-medium text-blue-800 hover:underline"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
               <p className="mt-1 text-xs text-gray-500">
                 Use 8 or more characters with uppercase, lowercase, a number,
                 and a special character.

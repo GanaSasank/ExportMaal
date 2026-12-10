@@ -109,6 +109,37 @@ test("shows farmer and buyer login options in the signed-out account menu", asyn
   expect(screen.getByRole("link", { name: "Login as Buyer" })).toBeInTheDocument();
 });
 
+test.each([
+  ["/login/farmer", false],
+  ["/login/buyer", false],
+  ["/register/farmer", true],
+  ["/register/buyer", true]
+])("toggles the main password visibility on %s", async (path, hasConfirmation) => {
+  window.history.pushState({}, "", path);
+  render(<App />);
+
+  const passwordInput = await screen.findByPlaceholderText("Enter your password");
+  fireEvent.change(passwordInput, { target: { value: "StrongPass1!" } });
+  expect(passwordInput).toHaveAttribute("type", "password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  expect(passwordInput).toHaveAttribute("type", "text");
+  expect(passwordInput).toHaveValue("StrongPass1!");
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+  expect(passwordInput).toHaveAttribute("type", "password");
+
+  if (hasConfirmation) {
+    expect(screen.getByPlaceholderText("Confirm your password")).toHaveAttribute(
+      "type",
+      "password"
+    );
+    expect(
+      screen.queryByRole("button", { name: /confirm password/i })
+    ).not.toBeInTheDocument();
+  }
+});
+
 test("directs duplicate farmer emails to sign in instead of creating another account", async () => {
   const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
   createUserWithEmailAndPassword.mockRejectedValueOnce({
