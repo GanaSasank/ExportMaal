@@ -1,3 +1,5 @@
+const { parsePhoneNumberFromString } = require('libphonenumber-js/max');
+
 const normalizePhone = (value) => String(value || '')
   .trim()
   .replace(/[^\d+]/g, '')
@@ -15,8 +17,32 @@ const validateName = (value) => {
 
 const validateEmail = (value) => {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const atIndex = email.indexOf('@');
   if (!email) return 'Email is required';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email)) return 'Enter a valid email address';
+  if (
+    email.length > 254 ||
+    atIndex < 1 ||
+    atIndex !== email.lastIndexOf('@') ||
+    atIndex > 64
+  ) {
+    return 'Enter a valid email address';
+  }
+  const localPart = email.slice(0, atIndex);
+  const domain = email.slice(atIndex + 1);
+  const labels = domain.split('.');
+  const localPattern = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i;
+  const domainLabelPattern = /^[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?$/i;
+  const topLevelDomainPattern = /^(?:[A-Z]{2,63}|XN--[A-Z0-9-]{2,59})$/i;
+  if (
+    localPart.length > 64 ||
+    !localPattern.test(localPart) ||
+    domain.length > 253 ||
+    labels.length < 2 ||
+    labels.some((label) => !domainLabelPattern.test(label)) ||
+    !topLevelDomainPattern.test(labels[labels.length - 1])
+  ) {
+    return 'Enter a valid email address';
+  }
   return null;
 };
 
@@ -30,4 +56,24 @@ const validatePhone = (value) => {
   return null;
 };
 
-module.exports = { normalizePhone, validateName, validateEmail, validatePhone };
+const validateInternationalPhone = (value) => {
+  const phone = typeof value === 'string' ? value.trim() : '';
+  const parsed = phone ? parsePhoneNumberFromString(phone) : null;
+  if (
+    !parsed ||
+    parsed.ext ||
+    !parsed.isValid() ||
+    parsed.number !== normalizePhone(phone)
+  ) {
+    return 'Enter a valid phone number with its country calling code';
+  }
+  return null;
+};
+
+module.exports = {
+  normalizePhone,
+  validateName,
+  validateEmail,
+  validatePhone,
+  validateInternationalPhone
+};

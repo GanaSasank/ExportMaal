@@ -109,6 +109,37 @@ test("shows farmer and buyer login options in the signed-out account menu", asyn
   expect(screen.getByRole("link", { name: "Login as Buyer" })).toBeInTheDocument();
 });
 
+test.each([
+  ["/login/farmer", false],
+  ["/login/buyer", false],
+  ["/register/farmer", true],
+  ["/register/buyer", true]
+])("toggles the main password visibility on %s", async (path, hasConfirmation) => {
+  window.history.pushState({}, "", path);
+  render(<App />);
+
+  const passwordInput = await screen.findByPlaceholderText("Enter your password");
+  fireEvent.change(passwordInput, { target: { value: "StrongPass1!" } });
+  expect(passwordInput).toHaveAttribute("type", "password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  expect(passwordInput).toHaveAttribute("type", "text");
+  expect(passwordInput).toHaveValue("StrongPass1!");
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+  expect(passwordInput).toHaveAttribute("type", "password");
+
+  if (hasConfirmation) {
+    expect(screen.getByPlaceholderText("Confirm your password")).toHaveAttribute(
+      "type",
+      "password"
+    );
+    expect(
+      screen.queryByRole("button", { name: /confirm password/i })
+    ).not.toBeInTheDocument();
+  }
+});
+
 test("directs duplicate farmer emails to sign in instead of creating another account", async () => {
   const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
   createUserWithEmailAndPassword.mockRejectedValueOnce({
@@ -120,17 +151,20 @@ test("directs duplicate farmer emails to sign in instead of creating another acc
   fireEvent.change(screen.getByPlaceholderText("Enter your name"), {
     target: { value: "Farmer Name" }
   });
+  fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+    target: { value: "IN" }
+  });
   fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
-    target: { value: "1234567890" }
+    target: { value: "9876543210" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
     target: { value: "signed-in@example.com" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
@@ -141,6 +175,75 @@ test("directs duplicate farmer emails to sign in instead of creating another acc
   expect(axios.post).not.toHaveBeenCalled();
   consoleError.mockRestore();
 });
+
+test.each(["farmer", "buyer"])(
+  "allows a %s to resend verification email after the cooldown",
+  async (accountType) => {
+    jest.useFakeTimers();
+    try {
+      const user = {
+        uid: `${accountType}-uid`,
+        email: `${accountType}@example.com`,
+        emailVerified: false,
+        getIdToken: jest.fn().mockResolvedValue(`${accountType}-token`),
+        delete: jest.fn().mockResolvedValue(undefined)
+      };
+      createUserWithEmailAndPassword.mockResolvedValueOnce({ user });
+      sendEmailVerification.mockResolvedValue(undefined);
+      axios.post.mockResolvedValueOnce({ data: { uid: user.uid } });
+      window.history.pushState({}, "", `/register/${accountType}`);
+      render(<App />);
+
+      fireEvent.change(screen.getByPlaceholderText("Enter your name"), {
+        target: { value: `${accountType} Name` }
+      });
+      fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+        target: { value: "IN" }
+      });
+      fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
+        target: { value: "9876543210" }
+      });
+      fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
+        target: { value: user.email }
+      });
+      fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
+        target: { value: "StrongPass1!" }
+      });
+      fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
+        target: { value: "StrongPass1!" }
+      });
+      if (accountType === "buyer") {
+        fireEvent.click(screen.getByRole("checkbox", { name: /genuine buyer/i }));
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+      expect(await screen.findByText(/verification email sent|registered successfully/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
+      for (let second = 0; second < 60; second += 1) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+
+      expect(await screen.findByText(/a new verification email has been sent/i)).toBeInTheDocument();
+      expect(sendEmailVerification).toHaveBeenCalledTimes(2);
+      expect(reload).toHaveBeenCalledWith(user);
+
+      for (let second = 0; second < 60; second += 1) {
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+      }
+      user.emailVerified = true;
+      fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+      expect(await screen.findByText(/email is verified/i)).toBeInTheDocument();
+      expect(sendEmailVerification).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+);
 
 test("registers Buyers with matching farmer fields, required declaration, Mongo profile, and email verification", async () => {
   const buyerUser = {
@@ -158,17 +261,20 @@ test("registers Buyers with matching farmer fields, required declaration, Mongo 
   fireEvent.change(await screen.findByPlaceholderText("Enter your name"), {
     target: { value: "Buyer Name" }
   });
+  fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+    target: { value: "IN" }
+  });
   fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
-    target: { value: "1234567890" }
+    target: { value: "9876543210" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
     target: { value: "buyer@example.com" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
 
   const declaration = screen.getByRole("checkbox", { name: /genuine buyer/i });
@@ -180,7 +286,7 @@ test("registers Buyers with matching farmer fields, required declaration, Mongo 
   expect(createUserWithEmailAndPassword).toHaveBeenCalledWith(
     auth,
     "buyer@example.com",
-    "password123"
+    "StrongPass1!"
   );
   expect(sendEmailVerification).toHaveBeenCalledWith(buyerUser);
   expect(axios.post).toHaveBeenCalledWith(
@@ -188,7 +294,7 @@ test("registers Buyers with matching farmer fields, required declaration, Mongo 
     expect.objectContaining({
       uid: "buyer-uid",
       name: "Buyer Name",
-      phone: "1234567890",
+      phone: "+919876543210",
       email: "buyer@example.com",
       genuineBuyerConfirmed: true
     }),
@@ -219,17 +325,20 @@ test("keeps the Firebase Buyer account when an existing Mongo profile conflicts"
   fireEvent.change(await screen.findByPlaceholderText("Enter your name"), {
     target: { value: "Buyer Name" }
   });
+  fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+    target: { value: "IN" }
+  });
   fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
-    target: { value: "1234567890" }
+    target: { value: "9876543210" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your email"), {
     target: { value: "buyer@example.com" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.click(screen.getByRole("checkbox", { name: /genuine buyer/i }));
   fireEvent.click(screen.getByRole("button", { name: "Register" }));
@@ -344,8 +453,11 @@ test("Buyer login can complete a missing profile without creating another Fireba
   fireEvent.change(screen.getByLabelText("Full Name"), {
     target: { value: "Buyer Recovery" }
   });
+  fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+    target: { value: "IN" }
+  });
   fireEvent.change(screen.getByLabelText("Phone Number"), {
-    target: { value: "1234567890" }
+    target: { value: "9876543210" }
   });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Complete Buyer Profile" }));
@@ -359,7 +471,7 @@ test("Buyer login can complete a missing profile without creating another Fireba
       uid: "buyer-uid",
       email: "buyer@example.com",
       name: "Buyer Recovery",
-      phone: "1234567890",
+      phone: "+919876543210",
       genuineBuyerConfirmed: true
     }),
     expect.objectContaining({
@@ -427,6 +539,9 @@ test("rejects an invalid phone number before creating a Farmer Firebase account"
   fireEvent.change(await screen.findByPlaceholderText("Enter your name"), {
     target: { value: "Farmer Name" }
   });
+  fireEvent.change(screen.getByLabelText("Country / Calling Code"), {
+    target: { value: "IN" }
+  });
   fireEvent.change(screen.getByPlaceholderText("Enter your phone number"), {
     target: { value: "123" }
   });
@@ -434,15 +549,15 @@ test("rejects an invalid phone number before creating a Farmer Firebase account"
     target: { value: "farmer@example.com" }
   });
   fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.change(screen.getByPlaceholderText("Confirm your password"), {
-    target: { value: "password123" }
+    target: { value: "StrongPass1!" }
   });
   fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
   expect(
-    await screen.findByText(/phone number must contain 10 to 15 digits/i)
+    await screen.findByText(/enter a valid phone number for the selected country/i)
   ).toBeInTheDocument();
   expect(createUserWithEmailAndPassword).not.toHaveBeenCalled();
 });

@@ -4,8 +4,7 @@ import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 import ProductFormModal from "../components/ProductFormModal";
 import { auth } from "../firebase";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+import { API_URL } from "../utils/apiUrl";
 
 const formatRupees = (amount) => `₹${Number(amount).toLocaleString("en-IN", {
   minimumFractionDigits: 2,

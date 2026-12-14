@@ -1,0 +1,9 @@
+.env
+.env.*
+*firebase-admin*.json
+*service-account*.json
+*serviceAccount*.json
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

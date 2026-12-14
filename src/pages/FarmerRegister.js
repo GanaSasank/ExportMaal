@@ -1,20 +1,26 @@
 import React, { useState, useEffect } from "react";
-import { createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
+import {
+  createUserWithEmailAndPassword,
+  reload,
+  sendEmailVerification
+} from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { auth } from "../firebase";
+import { API_URL } from "../utils/apiUrl";
+import InternationalPhoneFields from "../components/InternationalPhoneFields";
 import {
+  getInternationalPhone,
   validateEmail,
   validateName,
   validatePassword,
-  validatePhone
+  validateInternationalPhone
 } from "../utils/validation";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 const FarmerRegister = () => {
   const [formData, setFormData] = useState({
     fullName: "",
+    country: "",
     phone: "",
     email: "",
     password: "",
@@ -24,9 +30,13 @@ const FarmerRegister = () => {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [countdown, setCountdown] = useState(null);
+  const [registeredUser, setRegisteredUser] = useState(null);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(null);
+  const [resendLoading, setResendLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(true);
   const [existingAccount, setExistingAccount] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
 
@@ -43,10 +53,12 @@ const FarmerRegister = () => {
     setMessage("");
     setIsError(false);
     setExistingAccount(false);
+    const email = formData.email.trim().toLowerCase();
+    const phone = getInternationalPhone(formData.phone, formData.country);
     const validationError =
       validateName(formData.fullName) ||
-      validatePhone(formData.phone) ||
-      validateEmail(formData.email) ||
+      validateInternationalPhone(formData.phone, formData.country) ||
+      validateEmail(email) ||
       validatePassword(formData.password);
     if (validationError) {
       setIsError(true);
@@ -67,7 +79,7 @@ const FarmerRegister = () => {
       // 1. Create Firebase account (for login)
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        formData.email,
+        email,
         formData.password
       );
       firebaseUser = userCredential.user;
@@ -79,9 +91,9 @@ const FarmerRegister = () => {
       // 3. Save farmer profile to MongoDB
       await axios.post(`${API_URL}/api/farmer`, {
         uid: firebaseUser.uid,
-        name: formData.fullName,
-        phone: formData.phone,
-        email: formData.email,
+        name: formData.fullName.trim(),
+        phone,
+        email,
       }, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
@@ -90,12 +102,15 @@ const FarmerRegister = () => {
       setFormVisible(false);
       setFormData({
         fullName: "",
+        country: "",
         phone: "",
         email: "",
         password: "",
         confirmPassword: "",
       });
-      setCountdown(10);
+      setRegisteredUser(firebaseUser);
+      setEmailVerified(false);
+      setResendCooldown(60);
     } catch (error) {
       console.error("Registration error:", error.response?.data || error);
       const accountAlreadyExists =
@@ -127,20 +142,39 @@ const FarmerRegister = () => {
     }
   };
 
-  useEffect(() => {
-    if (countdown === null) return;
+  const handleResendVerification = async () => {
+    if (!registeredUser || resendCooldown !== 0 || resendLoading) return;
 
-    if (countdown === 0) {
-      navigate("/login/farmer");
-      return;
+    setResendLoading(true);
+    setIsError(false);
+    try {
+      await reload(registeredUser);
+      if (registeredUser.emailVerified) {
+        setEmailVerified(true);
+        setResendCooldown(null);
+        setMessage("Your email is verified. You can sign in.");
+        return;
+      }
+
+      await sendEmailVerification(registeredUser);
+      setMessage("A new verification email has been sent. Please check your inbox and spam folder.");
+      setResendCooldown(60);
+    } catch (error) {
+      setIsError(true);
+      setMessage(error.message || "Unable to resend the verification email. Please try again.");
+    } finally {
+      setResendLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (resendCooldown === null || resendCooldown <= 0) return undefined;
 
     const timer = setTimeout(() => {
-      setCountdown((prev) => prev - 1);
+      setResendCooldown((remaining) => remaining === null ? null : remaining - 1);
     }, 1000);
-
     return () => clearTimeout(timer);
-  }, [countdown, navigate]);
+  }, [resendCooldown]);
 
   const inputClass =
     "w-full border border-gray-300 px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500";
@@ -170,19 +204,17 @@ const FarmerRegister = () => {
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-700 mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  name="phone"
-                  required
-                  pattern="[0-9+() .-]{10,20}"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Enter your phone number"
-                />
-              </div>
+              <InternationalPhoneFields
+                country={formData.country}
+                phone={formData.phone}
+                onCountryChange={(country) =>
+                  setFormData((previous) => ({ ...previous, country, phone: "" }))
+                }
+                onPhoneChange={(phone) =>
+                  setFormData((previous) => ({ ...previous, phone }))
+                }
+                theme="green"
+              />
 
               <div>
                 <label className="block text-gray-700 mb-1">Email</label>
@@ -190,6 +222,7 @@ const FarmerRegister = () => {
                   type="email"
                   name="email"
                   required
+                  maxLength="254"
                   value={formData.email}
                   onChange={handleChange}
                   className={inputClass}
@@ -199,17 +232,33 @@ const FarmerRegister = () => {
 
               <div>
                 <label className="block text-gray-700 mb-1">Password</label>
-                <input
-                  type="password"
-                  name="password"
-                  required
-                  minLength="6"
-                  maxLength="128"
-                  value={formData.password}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="Enter your password"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    required
+                    maxLength="128"
+                    minLength="8"
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    className={`${inputClass} pr-16`}
+                    placeholder="Enter your password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute inset-y-0 right-3 text-sm font-medium text-green-700 hover:underline"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Use 8 or more characters with uppercase, lowercase, a number,
+                  and a special character.
+                </p>
               </div>
 
               <div>
@@ -218,6 +267,7 @@ const FarmerRegister = () => {
                   type="password"
                   name="confirmPassword"
                   required
+                  maxLength="128"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   className={inputClass}
@@ -249,11 +299,35 @@ const FarmerRegister = () => {
                   Go to Farmer Login
                 </button>
               )}
-              {countdown !== null && (
-                <p className="text-sm text-gray-600 mt-1">
-                  Redirecting to login in {countdown} second{countdown !== 1 ? "s" : ""}...
+            </div>
+          )}
+          {!formVisible && (
+            <div className="mt-4 space-y-2 text-center">
+              {emailVerified ? (
+                <p className="text-sm text-green-700" role="status">
+                  Email verified. You can sign in.
                 </p>
+              ) : resendCooldown > 0 ? (
+                <p className="text-sm text-gray-600" role="status">
+                  You can request another verification email in {resendCooldown} second{resendCooldown !== 1 ? "s" : ""}.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendLoading}
+                  className="font-semibold text-green-800 hover:underline disabled:opacity-60"
+                >
+                  {resendLoading ? "Checking verification..." : "Resend verification email"}
+                </button>
               )}
+              <button
+                type="button"
+                onClick={() => navigate("/login/farmer")}
+                className="block w-full text-sm font-semibold text-green-800 hover:underline"
+              >
+                Go to Farmer Login
+              </button>
             </div>
           )}
         </div>

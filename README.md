@@ -68,6 +68,12 @@ access protected account features. Farmer profile retrieval uses the verified
 account UID and may reconnect an older Farmer record by email when the UID is
 not already registered as a Buyer.
 
+Farmer and Buyer registration require a country and validate phone numbers
+against that country's numbering plan, storing them in E.164 format. Email
+addresses are syntax-checked before account creation. Passwords must be at
+least eight characters and include uppercase and lowercase letters, a number,
+and a special character; Firebase email verification confirms address access.
+
 Buyer password reset emails are sent by Firebase Authentication. With email
 enumeration protection enabled, Firebase can report success without sending an
 email when the address is not registered in the frontend's Firebase project.
@@ -334,9 +340,9 @@ must remain on a separate backend host.
 1. Deploy the `server/` API to a host that supports Node.js. Set `MONGO_URI`
    and Firebase Admin credentials in that host's environment, and allow requests
    from `https://ganasasankn.github.io` in its CORS configuration.
-2. For production, create `.env.production.local` in the repository root (it
-   is gitignored); for local development, use `.env.local`. Set the API URL and
-   the web app values from Firebase Console > Project settings > Your apps:
+2. For automatic GitHub Actions deployments, add these repository variables in
+   Settings > Secrets and variables > Actions > Variables. They are frontend
+   configuration, not backend secrets:
 
    ```text
    REACT_APP_API_URL=https://your-api-host.example
@@ -348,18 +354,61 @@ must remain on a separate backend host.
    REACT_APP_FIREBASE_APP_ID=your-app-id
    ```
 
-   These Firebase values are client-side configuration, not backend secrets.
-   Never put `MONGO_URI` or Firebase Admin credentials in this file or any
-   `REACT_APP_*` variable. The Firebase config in `src/firebase.js` has
-   placeholder sender ID and app ID values, so set the actual values before
-   deploying.
+   For a manual deploy, put the same values in a root `.env.production.local`
+   file (gitignored). Never put `MONGO_URI` or Firebase Admin credentials in
+   repository variables or any `REACT_APP_*` variable. The Firebase config in
+   `src/firebase.js` has placeholder sender ID and app ID values, so set the
+   actual values before deploying.
 3. In Firebase Console > Authentication > Settings > Authorized domains, add
    `ganasasankn.github.io`.
-4. Push your changes to GitHub, then run `npm run deploy` from the project root.
-   This builds the app and publishes `build/` to the `gh-pages` branch.
-5. In the repository's Settings > Pages, select the `gh-pages` branch and
-   `/ (root)` as the publishing source. The site will be available at
+4. For automatic deployment, set the repository's Settings > Pages > Build and
+   deployment source to **GitHub Actions**. Push or merge to `main` to build and
+   deploy, or start the **Deploy to GitHub Pages** workflow manually from the
+   Actions tab. The workflow builds the app and creates a `404.html` fallback.
+   The site will be available at
    [https://ganasasankn.github.io/ExportMaal/](https://ganasasankn.github.io/ExportMaal/).
+   Alternatively, run `npm run deploy` from the project root to publish through
+   the `gh-pages` branch, then select that branch and `/ (root)` in Settings >
+   Pages instead of GitHub Actions.
 
-The project is configured for that project-page URL. The build also creates a
-`404.html` fallback so `BrowserRouter` routes work when opened directly.
+The project is configured for that project-page URL. The `404.html` fallback
+lets `BrowserRouter` routes work when opened directly.
+
+### Deploy with Docker Compose
+
+The Docker setup runs the React frontend in Nginx and the Express API in a
+separate Node container. Nginx serves the frontend, proxies `/api` requests to
+the API container, and falls back to `index.html` for React Router routes.
+MongoDB Atlas remains external.
+
+1. Install Docker Engine or Docker Desktop with the Compose plugin.
+2. Copy `.env.docker.example` to `.env` and fill in the values:
+   - Use the MongoDB Atlas connection string for `MONGO_URI`. Allow the Docker
+     host's public IP in the Atlas Network Access settings.
+   - Set `FIREBASE_PROJECT_ID` and all `REACT_APP_FIREBASE_*` values from the
+     same Firebase project.
+   - Set `FIREBASE_ADMIN_CREDENTIALS_FILE` to the path of a Firebase Admin
+     service-account JSON file stored outside the repository. The API container
+     mounts it read-only; never commit this file or `.env`.
+3. Add the public hostname you will use to Firebase Authentication's authorized
+   domains.
+4. Build and start both containers:
+
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   docker compose logs -f
+   ```
+
+   Open `http://localhost:8080` by default. Change `FRONTEND_PORT` in `.env`
+   to use a different host port. Compose waits for the API's MongoDB-backed
+   health check before starting the frontend.
+5. For updates, run `docker compose up --build -d` again. For public production
+   use, put the stack behind an HTTPS reverse proxy or load balancer and use
+   that HTTPS hostname in Firebase Authentication's authorized domains.
+
+The Docker frontend build uses `PUBLIC_URL=/` and same-origin `/api` requests,
+so it does not use the GitHub Pages `/ExportMaal/` base path. Firebase web
+configuration is embedded in the frontend image at build time; rebuild after
+changing those values. Backend-only credentials are supplied at container
+runtime.

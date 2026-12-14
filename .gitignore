@@ -14,6 +14,12 @@
 
 # misc
 .DS_Store
+.env
+.env.docker.local
+/server/.env
+*firebase-admin*.json
+*service-account*.json
+*serviceAccount*.json
 .env.local
 .env.development.local
 .env.test.local
