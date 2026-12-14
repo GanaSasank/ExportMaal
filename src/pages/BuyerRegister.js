@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   createUserWithEmailAndPassword,
+  reload,
   sendEmailVerification
 } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
@@ -29,7 +30,10 @@ const BuyerRegister = () => {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [countdown, setCountdown] = useState(null);
+  const [registeredUser, setRegisteredUser] = useState(null);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(null);
+  const [resendLoading, setResendLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(true);
   const [existingAccount, setExistingAccount] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -113,7 +117,9 @@ const BuyerRegister = () => {
         confirmPassword: "",
         genuineBuyerConfirmed: false
       });
-      setCountdown(10);
+      setRegisteredUser(firebaseUser);
+      setEmailVerified(false);
+      setResendCooldown(60);
     } catch (error) {
       console.error("Buyer registration error:", error.response?.data || error);
       if (firebaseUser && !buyerProfileRequestStarted) {
@@ -154,15 +160,39 @@ const BuyerRegister = () => {
     }
   };
 
-  useEffect(() => {
-    if (countdown === null) return undefined;
-    if (countdown === 0) {
-      navigate("/login/buyer", { replace: true });
-      return undefined;
+  const handleResendVerification = async () => {
+    if (!registeredUser || resendCooldown !== 0 || resendLoading) return;
+
+    setResendLoading(true);
+    setIsError(false);
+    try {
+      await reload(registeredUser);
+      if (registeredUser.emailVerified) {
+        setEmailVerified(true);
+        setResendCooldown(null);
+        setMessage("Your email is verified. You can sign in.");
+        return;
+      }
+
+      await sendEmailVerification(registeredUser);
+      setMessage("A new verification email has been sent. Please check your inbox and spam folder.");
+      setResendCooldown(60);
+    } catch (error) {
+      setIsError(true);
+      setMessage(error.message || "Unable to resend the verification email. Please try again.");
+    } finally {
+      setResendLoading(false);
     }
-    const timer = setTimeout(() => setCountdown((previous) => previous - 1), 1000);
+  };
+
+  useEffect(() => {
+    if (resendCooldown === null || resendCooldown <= 0) return undefined;
+
+    const timer = setTimeout(() => {
+      setResendCooldown((remaining) => remaining === null ? null : remaining - 1);
+    }, 1000);
     return () => clearTimeout(timer);
-  }, [countdown, navigate]);
+  }, [resendCooldown]);
 
   const inputClass =
     "w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -298,11 +328,35 @@ const BuyerRegister = () => {
                 Go to Buyer Login
               </button>
             )}
-            {countdown !== null && (
-              <p className="mt-1 text-sm text-gray-600">
-                Redirecting to Buyer access in {countdown} second{countdown !== 1 ? "s" : ""}...
+          </div>
+        )}
+        {!formVisible && (
+          <div className="mt-4 space-y-2 text-center">
+            {emailVerified ? (
+              <p className="text-sm text-green-700" role="status">
+                Email verified. You can sign in.
               </p>
+            ) : resendCooldown > 0 ? (
+              <p className="text-sm text-gray-600" role="status">
+                You can request another verification email in {resendCooldown} second{resendCooldown !== 1 ? "s" : ""}.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={resendLoading}
+                className="font-semibold text-blue-800 hover:underline disabled:opacity-60"
+              >
+                {resendLoading ? "Checking verification..." : "Resend verification email"}
+              </button>
             )}
+            <button
+              type="button"
+              onClick={() => navigate("/login/buyer", { replace: true })}
+              className="block w-full text-sm font-semibold text-blue-800 hover:underline"
+            >
+              Go to Buyer Login
+            </button>
           </div>
         )}
         <p className="mt-4 text-center text-sm text-gray-600">
