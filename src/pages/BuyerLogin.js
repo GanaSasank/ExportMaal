@@ -66,7 +66,8 @@ const BuyerLogin = () => {
         }[loginError.code];
         setError(firebaseMessage || "Unable to sign in with Firebase. Check your credentials and try again.");
       } else if (loginError.code === "ERR_NETWORK") {
-        setError("Cannot reach the API server. Check that the backend is running on port 5000.");
+        const apiTarget = API_URL || "the current site";
+        setError(`Cannot reach the API server at ${apiTarget}. Check that the backend is running and REACT_APP_API_URL is configured correctly.`);
       } else if (loginError.response?.status === 401) {
         setError(loginError.response.data?.message || "The API could not verify this Firebase session. Sign in again.");
       } else if (loginError.response?.status === 403) {

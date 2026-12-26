@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
-import { reload, verifyBeforeUpdateEmail } from "firebase/auth";
+import { reload, signOut, verifyBeforeUpdateEmail } from "firebase/auth";
+import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
 import { API_URL } from "../utils/apiUrl";
 import {
@@ -11,6 +12,7 @@ import {
 } from "../utils/validation";
 
 const ProfilePage = ({ accountType = "farmer" }) => {
+  const navigate = useNavigate();
   const accountLabel = accountType === "buyer" ? "Buyer" : "Farmer";
   const profileUrl = useCallback((user) => accountType === "buyer"
     ? `${API_URL}/api/buyer/me`
@@ -23,6 +25,10 @@ const ProfilePage = ({ accountType = "farmer" }) => {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -174,6 +180,53 @@ const ProfilePage = ({ accountType = "farmer" }) => {
     setEditing(false);
     setError("");
     setMessage("");
+  };
+
+  const handleDeleteAccount = async (event) => {
+    event.preventDefault();
+    if (deleteConfirmation !== "Delete") return;
+
+    const user = auth.currentUser;
+    if (!user) {
+      setDeleteError("Your sign-in session has expired. Sign in again before deleting your account.");
+      return;
+    }
+
+    setDeletingAccount(true);
+    setDeleteError("");
+    try {
+      const token = await user.getIdToken(true);
+      await axios.delete(`${API_URL}/api/account/me`, {
+        data: { confirmation: deleteConfirmation },
+        headers: { Authorization: `Bearer ${token}` }
+      });
+    } catch (deleteError) {
+      setDeleteError(
+        deleteError.response?.data?.message ||
+          deleteError.message ||
+          "Unable to delete your account. Please try again."
+      );
+      setDeletingAccount(false);
+      return;
+    }
+
+    try {
+      await signOut(auth);
+    } catch (signOutError) {
+      console.error("Account was deleted, but local sign-out failed:", signOutError);
+      setDeleteError("Your account was deleted, but this browser could not clear your session. Refresh the page.");
+      setDeletingAccount(false);
+      return;
+    }
+
+    navigate("/", { replace: true });
+  };
+
+  const closeDeleteDialog = () => {
+    if (deletingAccount) return;
+    setShowDeleteDialog(false);
+    setDeleteConfirmation("");
+    setDeleteError("");
   };
 
   const checkEmailUpdate = async () => {
@@ -375,7 +428,82 @@ const ProfilePage = ({ accountType = "farmer" }) => {
             {error}
           </p>
         )}
+
+        <div className="mt-8 border-t border-red-100 pt-6">
+          <h2 className="text-lg font-semibold text-red-800">Delete account</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Permanently delete your Firebase account, {accountLabel.toLowerCase()} profile,
+            and associated farmer product listings.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError("");
+              setDeleteConfirmation("");
+              setShowDeleteDialog(true);
+            }}
+            className="mt-4 rounded-lg border border-red-700 px-4 py-2 font-semibold text-red-700 hover:bg-red-50"
+          >
+            Delete Account
+          </button>
+        </div>
       </section>
+
+      {showDeleteDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            aria-describedby="delete-account-description"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 id="delete-account-title" className="text-xl font-bold text-red-800">
+              Confirm account deletion
+            </h2>
+            <p id="delete-account-description" className="mt-3 text-sm text-gray-700">
+              This permanently deletes your Firebase account, MongoDB profile, and
+              associated farmer product listings. This cannot be undone.
+              Type <strong>Delete</strong> to continue.
+            </p>
+            <form onSubmit={handleDeleteAccount} className="mt-5 space-y-4">
+              <label htmlFor="delete-account-confirmation" className="block text-sm font-medium text-gray-700">
+                Type Delete to confirm
+                <input
+                  id="delete-account-confirmation"
+                  type="text"
+                  autoComplete="off"
+                  autoFocus
+                  value={deleteConfirmation}
+                  onChange={(event) => setDeleteConfirmation(event.target.value)}
+                  disabled={deletingAccount}
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:bg-gray-100"
+                />
+              </label>
+              {deleteError && (
+                <p className="text-sm text-red-700" role="alert">{deleteError}</p>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={closeDeleteDialog}
+                  disabled={deletingAccount}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deletingAccount || deleteConfirmation !== "Delete"}
+                  className="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {deletingAccount ? "Deleting..." : "Delete Account"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </main>
   );
 };
