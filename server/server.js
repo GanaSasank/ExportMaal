@@ -37,5 +37,8 @@ app.use('/api/buyer', requireFirebaseAuth, buyerRoutes);
 const productRoutes = require('./routes/product');
 app.use('/api/products', requireFirebaseAuth, productRoutes);
 
-const PORT = process.env.PORT || 5000;
+const accountRoutes = require('./routes/account');
+app.use('/api/account', requireFirebaseAuth, accountRoutes);
+
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
