@@ -38,9 +38,6 @@ Implemented:
 - Buyer login includes Firebase password reset and profile completion for a
   verified Buyer account whose MongoDB profile is missing.
 - Buyer profile editing and logout using the shared account menu.
-- Account deletion from the profile requires typing `Delete`; it removes the
-  Firebase Authentication user, MongoDB Buyer/Farmer profiles, and associated
-  farmer product listings.
 - Firebase ID-token protected API endpoints for farmer profiles and products.
 - Farmer registration directs duplicate Firebase emails to Farmer sign-in.
   Buyer registration requires an email not currently assigned to a Firebase
@@ -274,15 +271,6 @@ MongoDB stores `genuineBuyerConfirmed`, `genuineBuyerConfirmedAt`, and a
 declaration-version identifier alongside the Buyer contact details. Email
 verification is sent by Firebase during registration; the profile is saved
 before the user completes verification, as with Farmer registration.
-
-### Delete the signed-in account
-
-`DELETE /api/account/me` requires a valid Firebase ID token and a verified email.
-The API deletes MongoDB Buyer and Farmer profiles and farmer product listings
-associated with the signed-in UID or verified email, then deletes that Firebase
-Authentication user. MongoDB cleanup runs first so a Firebase deletion failure
-can be retried; the endpoint returns an error describing which cleanup failed.
-The profile page requires the user to type `Delete` before sending this request.
 
 Buyer profile and marketplace endpoints require a valid Firebase token, a
 verified email, and a Buyer profile for the signed-in UID:

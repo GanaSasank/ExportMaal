@@ -926,65 +926,6 @@ test("shows profile and logout options for a signed-in user", async () => {
   expect(signOut).toHaveBeenCalled();
 });
 
-test("requires exact Delete confirmation and lets the user cancel account deletion", async () => {
-  auth.currentUser = {
-    uid: "farmer-uid",
-    email: "signed-in@example.com",
-    emailVerified: true,
-    getIdToken: jest.fn().mockResolvedValue("test-token")
-  };
-  window.history.pushState({}, "", "/profile");
-  render(<App />);
-
-  await screen.findByRole("heading", { name: "My Farmer Profile" });
-  fireEvent.click(screen.getByRole("button", { name: "Delete Account" }));
-  const dialog = await screen.findByRole("alertdialog", {
-    name: "Confirm account deletion"
-  });
-  const confirmationInput = within(dialog).getByLabelText("Type Delete to confirm");
-  const confirmButton = within(dialog).getByRole("button", { name: "Delete Account" });
-
-  expect(confirmButton).toBeDisabled();
-  fireEvent.change(confirmationInput, { target: { value: "delete" } });
-  expect(confirmButton).toBeDisabled();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-
-  expect(axios.delete).not.toHaveBeenCalled();
-  expect(await screen.findByRole("heading", { name: "My Farmer Profile" })).toBeInTheDocument();
-});
-
-test("deletes the authenticated account after exact confirmation and signs out", async () => {
-  auth.currentUser = {
-    uid: "farmer-uid",
-    email: "signed-in@example.com",
-    emailVerified: true,
-    getIdToken: jest.fn().mockResolvedValue("test-token")
-  };
-  window.history.pushState({}, "", "/profile");
-  render(<App />);
-
-  await screen.findByRole("heading", { name: "My Farmer Profile" });
-  fireEvent.click(screen.getByRole("button", { name: "Delete Account" }));
-  const dialog = await screen.findByRole("alertdialog", {
-    name: "Confirm account deletion"
-  });
-  fireEvent.change(within(dialog).getByLabelText("Type Delete to confirm"), {
-    target: { value: "Delete" }
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete Account" }));
-
-  await waitFor(() => {
-    expect(axios.delete).toHaveBeenCalledWith(
-      expect.stringContaining("/api/account/me"),
-      expect.objectContaining({
-        data: { confirmation: "Delete" },
-        headers: { Authorization: "Bearer test-token" }
-      })
-    );
-    expect(signOut).toHaveBeenCalled();
-  });
-});
-
 test("farmer email changes require verification before saving", async () => {
   auth.currentUser = {
     uid: "farmer-uid",

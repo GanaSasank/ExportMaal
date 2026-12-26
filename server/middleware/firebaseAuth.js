@@ -46,4 +46,4 @@ const requireVerifiedEmail = (req, res, next) => {
   next();
 };
 
-module.exports = { firebaseAuth, requireFirebaseAuth, requireVerifiedEmail };
+module.exports = { requireFirebaseAuth, requireVerifiedEmail };
